@@ -58,9 +58,13 @@ class QRLoginApp:
     
     def log(self, message):
         timestamp = time.strftime("%H:%M:%S")
-        self.result_text.insert(tk.END, f"[{timestamp}] {message}\n")
+        line = f"[{timestamp}] {message}\n"
+        # 监控线程也会写日志，统一通过 after 回到 Tk 主线程更新界面
+        self.root.after(0, lambda: self._append_log(line))
+
+    def _append_log(self, line):
+        self.result_text.insert(tk.END, line)
         self.result_text.see(tk.END)
-        self.root.update()
     
     def start_browser(self):
         url = self.url_entry.get().strip()
@@ -107,14 +111,16 @@ class QRLoginApp:
     def start_monitor(self):
         self.is_monitoring = True
         self.monitor_btn.config(text="停止监控")
-        
-        thread = threading.Thread(target=self._monitor_loop, daemon=True)
-        thread.start()
-    
-    def _monitor_loop(self):
         qr_selector = self.qr_selector_entry.get().strip() or None
         success_indicator = self.success_indicator_entry.get().strip() or None
-        
+        thread = threading.Thread(
+            target=self._monitor_loop,
+            args=(qr_selector, success_indicator),
+            daemon=True,
+        )
+        thread.start()
+    
+    def _monitor_loop(self, qr_selector, success_indicator):
         self.log("开始监控二维码...")
         
         qr_data = self.auto_login.monitor_qr(interval=2, timeout=300, qr_selector=qr_selector)
