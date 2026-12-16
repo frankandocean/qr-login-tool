@@ -7,7 +7,7 @@ import time
 class QRLoginApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("网页二维码自动扫码登录工具")
+        self.root.title("网页二维码抓取与识别工具")
         self.root.geometry("800x600")
         
         self.auto_login = AutoLogin()
@@ -31,7 +31,7 @@ class QRLoginApp:
         self.qr_selector_entry = ttk.Entry(main_frame, width=60)
         self.qr_selector_entry.grid(row=1, column=1, sticky=(tk.W, tk.E), pady=5, padx=5)
         
-        ttk.Label(main_frame, text="登录成功指示器XPath (可选):").grid(row=2, column=0, sticky=tk.W, pady=5)
+        ttk.Label(main_frame, text="登录成功指示器XPath (监控时填):").grid(row=2, column=0, sticky=tk.W, pady=5)
         self.success_indicator_entry = ttk.Entry(main_frame, width=60)
         self.success_indicator_entry.grid(row=2, column=1, sticky=(tk.W, tk.E), pady=5, padx=5)
         
@@ -110,6 +110,7 @@ class QRLoginApp:
     
     def start_monitor(self):
         self.is_monitoring = True
+        self.auto_login.is_running = True
         self.monitor_btn.config(text="停止监控")
         qr_selector = self.qr_selector_entry.get().strip() or None
         success_indicator = self.success_indicator_entry.get().strip() or None
@@ -122,28 +123,34 @@ class QRLoginApp:
     
     def _monitor_loop(self, qr_selector, success_indicator):
         self.log("开始监控二维码...")
-        
-        qr_data = self.auto_login.monitor_qr(interval=2, timeout=300, qr_selector=qr_selector)
-        
-        if qr_data:
-            self.log(f"✓ 识别到二维码: {qr_data}")
-            self.log("等待用户扫码登录...")
+        try:
+            qr_data = self.auto_login.monitor_qr(interval=2, timeout=300, qr_selector=qr_selector)
             
-            login_success = self.auto_login.wait_for_login(success_indicator=success_indicator, timeout=120)
-            
-            if login_success:
-                self.log("✓ 登录成功!")
-                self.root.after(0, lambda: messagebox.showinfo("成功", "登录成功!"))
+            if qr_data:
+                self.log(f"✓ 识别到二维码: {qr_data}")
+                if success_indicator:
+                    self.log("等待用户扫码登录...")
+                    login_success = self.auto_login.wait_for_login(
+                        success_indicator=success_indicator, timeout=120
+                    )
+                    if login_success:
+                        self.log("✓ 登录成功!")
+                        self.root.after(0, lambda: messagebox.showinfo("成功", "登录成功!"))
+                    else:
+                        self.log("登录等待超时或已停止")
+                else:
+                    self.log("未填写登录成功指示器，无法确认登录状态")
             else:
-                self.log("登录等待超时")
-        else:
-            self.log("监控超时，未识别到二维码")
-        
-        self.is_monitoring = False
-        self.root.after(0, lambda: self.monitor_btn.config(text="开始监控"))
+                self.log("监控超时或已停止，未识别到二维码")
+        except Exception as exc:
+            self.log(f"监控出错: {exc}")
+        finally:
+            self.is_monitoring = False
+            self.root.after(0, lambda: self.monitor_btn.config(text="开始监控"))
     
     def stop_monitor(self):
         self.is_monitoring = False
+        self.auto_login.is_running = False
         self.monitor_btn.config(text="开始监控")
         self.log("已停止监控")
     

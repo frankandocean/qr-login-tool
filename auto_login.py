@@ -1,8 +1,8 @@
 from web_capturer import WebCapturer
 from qr_scanner import QRScanner
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 import time
-import threading
 
 class AutoLogin:
     def __init__(self):
@@ -47,18 +47,21 @@ class AutoLogin:
         return None
     
     def wait_for_login(self, success_indicator=None, timeout=120):
+        if not success_indicator or not self.capturer:
+            return False
         start_time = time.time()
         while self.is_running and (time.time() - start_time) < timeout:
             try:
-                if success_indicator:
-                    self.capturer.wait_for_element(By.XPATH, success_indicator, timeout=1)
-                    return True
-            except:
+                self.capturer.wait_for_element(By.XPATH, success_indicator, timeout=1)
+                return True
+            except TimeoutException:
+                # 登录尚未完成是正常状态，继续轮询直到超时或用户停止。
                 pass
-            time.sleep(2)
+            time.sleep(1)
         return False
     
     def stop(self):
         self.is_running = False
         if self.capturer:
             self.capturer.close()
+            self.capturer = None
